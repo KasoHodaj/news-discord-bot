@@ -35,6 +35,9 @@ def summarize_with_gemini(items):
     )
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
     resp = requests.post(endpoint, json=payload, timeout=30)
+    if not resp.ok:
+        print("Gemini error:", resp.status_code, resp.text)
+        resp.raise_for_status()
     resp.raise_for_status()
     data = resp.json()
     return data["candidates"][0]["content"]["parts"][0]["text"]
