@@ -26,7 +26,7 @@ def collect_items(limit=6):
 def summarize_with_gemini(items):
     endpoint = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+        f"gemini-3.8-flash:generateContent?key={GEMINI_API_KEY}"
     )
     prompt = (
         "Συνόψισε τα παρακάτω άρθρα στα ελληνικά σε σύντομο daily digest για Discord. "
