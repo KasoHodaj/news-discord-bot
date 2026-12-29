@@ -1,7 +1,10 @@
 import json
 import os
+import time
 import feedparser
 import requests
+
+GEMINI_MAX_ATTEMPTS = 3
 
 RSS_FEEDS = [
     "https://feeds.feedburner.com/TheHackersNews",
@@ -34,13 +37,35 @@ def summarize_with_gemini(items):
         + json.dumps(items, ensure_ascii=False)
     )
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
-    resp = requests.post(endpoint, json=payload, timeout=30)
-    if not resp.ok:
-        print("Gemini error:", resp.status_code, resp.text)
+    for attempt in range(GEMINI_MAX_ATTEMPTS):
+        try:
+            resp = requests.post(endpoint, json=payload, timeout=30)
+        except requests.exceptions.RequestException:
+            if attempt == GEMINI_MAX_ATTEMPTS - 1:
+                return format_fallback_digest(items)
+            time.sleep(2 ** attempt)
+            continue
+
+        if not resp.ok:
+            print("Gemini error:", resp.status_code)
+
+        if resp.status_code == 429 or resp.status_code >= 500:
+            if attempt == GEMINI_MAX_ATTEMPTS - 1:
+                return format_fallback_digest(items)
+            time.sleep(2 ** attempt)
+            continue
+
         resp.raise_for_status()
-    resp.raise_for_status()
-    data = resp.json()
-    return data["candidates"][0]["content"]["parts"][0]["text"]
+        data = resp.json()
+        return data["candidates"][0]["content"]["parts"][0]["text"]
+
+def format_fallback_digest(items):
+    digest_items = []
+    for item in items:
+        title = item.get("title", "").strip()
+        link = item.get("link", "").strip()
+        digest_items.append(f"• {title}\n{link}" if title and link else f"• {title or link}")
+    return "\n\n".join(digest_items)
 
 def send_to_discord(text):
     chunks = [text[i:i + 1900] for i in range(0, len(text), 1900)]
