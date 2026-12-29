@@ -3,7 +3,16 @@ name: Daily News Digest
 on:
   schedule:
     - cron: "0 6 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the payload instead of posting to Discord"
+        type: boolean
+        default: false
+
+# Overlapping runs would not see each other's sent articles.
+concurrency:
+  group: daily-news
 
 jobs:
   run-bot:
@@ -24,8 +33,27 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # Cache entries are immutable, so each run saves a new key and restores the latest.
+      - name: Restore sent articles
+        uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: sent-articles-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sent-articles-
+
       - name: Run news bot
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python news_bot.py
+          DISCORD_WEBHOOK_NETSEC: ${{ secrets.DISCORD_WEBHOOK_NETSEC }}
+          DISCORD_WEBHOOK_AIDEV: ${{ secrets.DISCORD_WEBHOOK_AIDEV }}
+          DISCORD_WEBHOOK_LOCAL: ${{ secrets.DISCORD_WEBHOOK_LOCAL }}
+        run: python news_bot.py ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      # Also after a failure: some channels may already have received their articles.
+      - name: Save sent articles
+        if: ${{ always() && !inputs.dry_run && hashFiles('.state/sent.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .state
+          key: sent-articles-${{ github.run_id }}-${{ github.run_attempt }}
