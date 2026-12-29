@@ -47,7 +47,7 @@ def summarize_with_gemini(items):
             continue
 
         if not resp.ok:
-            print("Gemini error:", resp.status_code, resp.text)
+            print("Gemini error:", resp.status_code)
 
         if resp.status_code == 429 or resp.status_code >= 500:
             if attempt == GEMINI_MAX_ATTEMPTS - 1:
